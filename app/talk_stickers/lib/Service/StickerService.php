@@ -25,6 +25,9 @@ use OCP\IURLGenerator;
  * otherwise), one pack per subfolder.
  */
 class StickerService {
+	/** The largest side of a sent sticker, in pixels. */
+	private const SENT_PIXELS = 256;
+
 	/** The pack id of all stickers from the shared folder; their id is the file's. */
 	public const FAMILY = 'family';
 	/** Images the family may add: no SVG, which could carry scripts. */
@@ -218,7 +221,7 @@ class StickerService {
 
 	/**
 	 * A sticker as an image file to send, in what Talk shows best: animated as GIF
-	 * (Talk animates only GIFs), SVG and still WebP as PNG, at most 256 pixels.
+	 * (Talk animates only GIFs), SVG and still WebP as PNG, all at most 256 pixels.
 	 * Null when the image cannot be read or converted (no Imagick).
 	 *
 	 * @return array{name: string, data: string, mime: string}|null
@@ -246,7 +249,14 @@ class StickerService {
 			$data = $file->getContent();
 			$mime = ['png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'svg' => 'image/svg+xml'][pathinfo($sticker['f'], PATHINFO_EXTENSION)] ?? '';
 		}
-		if ($mime === 'image/png' || $mime === 'image/jpeg' || $mime === 'image/gif') {
+		if ($mime === 'image/png' || $mime === 'image/jpeg') {
+			$capped = $this->capped($data, $mime);
+			if ($capped !== null && $pack !== self::FAMILY) {
+				$this->cacheImage($pack, $id, $name, $capped);
+			}
+			return ['name' => $name] + ($capped ?? ['data' => $data, 'mime' => $mime]);
+		}
+		if ($mime === 'image/gif') {
 			return ['name' => $name, 'data' => $data, 'mime' => $mime];
 		}
 		$converted = $this->convert($data, $mime);
@@ -257,6 +267,42 @@ class StickerService {
 			$this->cacheImage($pack, $id, $name, $converted);
 		}
 		return ['name' => $name, 'data' => $converted['data'], 'mime' => $converted['mime']];
+	}
+
+	/**
+	 * A still PNG or JPEG larger than 256 pixels at 256, in its own format; null when it is
+	 * small enough, the result is not smaller, or it cannot be resized (no Imagick: then it
+	 * goes as it is). Every person of
+	 * the conversation loads the sent file and its previews are made from it, while Talk shows
+	 * a sticker at some 200 pixels: Noto's and OpenMoji's are 512 and 618.
+	 *
+	 * @return array{data: string, mime: string}|null
+	 */
+	private function capped(string $data, string $mime): ?array {
+		$size = @getimagesizefromstring($data);
+		if ($size === false || max($size[0], $size[1]) <= self::SENT_PIXELS || !class_exists(\Imagick::class)) {
+			return null;
+		}
+		try {
+			$image = new \Imagick();
+			$image->setBackgroundColor(new \ImagickPixel('transparent'));
+			$image->readImageBlob($data);
+			$image->thumbnailImage(self::SENT_PIXELS, self::SENT_PIXELS, true);
+			if ($mime === 'image/png') {
+				// 256 colours with their own transparency (a palette PNG, as Noto's are): a full
+				// colour PNG of 256 pixels is larger than Noto's optimised 512 ones. Measured on
+				// Noto: half the size, 0.4 to 1.1 % from the full colour image, edges still soft.
+				$image->quantizeImage(256, \Imagick::COLORSPACE_SRGB, 0, false, false);
+				$image->stripImage();
+				$image->setOption('png:compression-level', '9');
+			}
+			$image->setImageFormat($mime === 'image/png' ? 'png' : 'jpeg');
+			$resized = $image->getImageBlob();
+			$image->clear();
+			return $resized !== '' && strlen($resized) < strlen($data) ? ['data' => $resized, 'mime' => $mime] : null;
+		} catch (\ImagickException) {
+			return null;
+		}
 	}
 
 	/**
@@ -278,14 +324,14 @@ class StickerService {
 			if ($image->getNumberImages() > 1) {
 				$frames = $image->coalesceImages();
 				foreach ($frames as $frame) {
-					$frame->thumbnailImage(256, 256, true);
+					$frame->thumbnailImage(self::SENT_PIXELS, self::SENT_PIXELS, true);
 					$frame->setImageFormat('gif');
 					$frame->setImageDispose(2);
 				}
 				$frames->setImageIterations(0);
 				return ['data' => $frames->getImagesBlob(), 'mime' => 'image/gif'];
 			}
-			$image->thumbnailImage(256, 256, true);
+			$image->thumbnailImage(self::SENT_PIXELS, self::SENT_PIXELS, true);
 			$image->setImageFormat('png');
 			return ['data' => $image->getImageBlob(), 'mime' => 'image/png'];
 		} catch (\ImagickException) {
