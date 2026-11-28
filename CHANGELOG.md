@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.10.0 - 2026-11-28
+
 ### Added
 
 - The picker shows small previews instead of the full images: a 128-pixel still WebP of each
