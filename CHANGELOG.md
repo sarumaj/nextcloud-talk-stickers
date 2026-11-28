@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.10.1 - 2026-11-28
+
 ### Changed
 
 - Still stickers larger than 256 pixels are sent at 256, as animated ones already were: as a PNG
