@@ -10,7 +10,7 @@ use OCP\Files\SimpleFS\ISimpleFolder;
 
 /** Collects a pack's stickers while it is built and writes their files. */
 class Pack {
-	/** @var array<string, array{id: string, file: string, name: string, category: string, keywords: list<string>}> */
+	/** @var array<string, array{id: string, file: string, name: string, category: string, keywords: list<string>, thumb: bool}> */
 	private array $stickers = [];
 
 	public function __construct(
@@ -33,6 +33,11 @@ class Pack {
 		}
 		$file = $id . '.' . $extension;
 		$this->folder->newFile($file, $data);
+		// The picker's preview (Thumbnail): a small still image of a large original.
+		$preview = Thumbnail::make($data, $extension);
+		if ($preview !== null) {
+			$this->folder->newFile($id . Thumbnail::SUFFIX, $preview);
+		}
 		$words = [];
 		foreach ($keywords as $word) {
 			$word = mb_strtolower(trim((string)$word));
@@ -42,7 +47,8 @@ class Pack {
 		}
 		$words = array_keys($words);
 		sort($words);
-		$this->stickers[$id] = ['id' => $id, 'file' => $file, 'name' => $name, 'category' => $category, 'keywords' => $words];
+		$this->stickers[$id] = ['id' => $id, 'file' => $file, 'name' => $name, 'category' => $category, 'keywords' => $words,
+			'thumb' => $preview !== null];
 	}
 
 	/** The pack's entry of index.json: stickers in Unicode's order, extras last. */
@@ -63,11 +69,13 @@ class Pack {
 			'source' => $this->spec['source'],
 			'attribution' => $this->spec['attribution'],
 			'categories' => $categories,
-			// Short keys: the catalogue is loaded by every picker.
+			// The picker shows a still preview of an animated sticker, the animation on hover.
+			'animated' => ($this->spec['kind'] ?? '') === 'noto-animated',
+			// Short keys: the catalogue is loaded by every picker; t: a preview (<i>.thumb.webp).
 			'stickers' => array_map(fn (array $s) => [
 				'i' => $s['id'], 'f' => $s['file'], 'n' => $s['name'],
 				'c' => array_search($s['category'], $categories, true), 'k' => implode(' ', $s['keywords']),
-			], $stickers),
+			] + ($s['thumb'] ? ['t' => 1] : []), $stickers),
 		];
 	}
 }

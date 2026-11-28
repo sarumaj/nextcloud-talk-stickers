@@ -28,10 +28,19 @@ class Packs extends Command {
 			->setDescription('Download and build the sticker packs (about 300 MB, several minutes)')
 			->addOption('if-needed', null, InputOption::VALUE_NONE, 'only when the packs in use were built from another version of the app')
 			->addOption('only', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'only this pack (repeatable; default: the app setting "packs", or all)')
-			->addOption('limit', null, InputOption::VALUE_REQUIRED, 'at most this many stickers per pack (for tests)');
+			->addOption('limit', null, InputOption::VALUE_REQUIRED, 'at most this many stickers per pack (for tests)')
+			->addOption('thumbnails', null, InputOption::VALUE_NONE, 'only add the picker\'s previews to the packs in use (nothing downloaded)');
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
+		if ($input->getOption('thumbnails')) {
+			if (!$this->builder->needsThumbnails()) {
+				$output->writeln('The packs in use have their previews, or this server cannot make them (Imagick with WebP).');
+				return self::SUCCESS;
+			}
+			$this->builder->addThumbnails(fn (string $line) => $output->writeln($line));
+			return self::SUCCESS;
+		}
 		if ($input->getOption('if-needed') && $this->builder->upToDate()) {
 			$output->writeln('The packs are up to date.');
 			return self::SUCCESS;

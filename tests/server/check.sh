@@ -32,17 +32,33 @@ expect() {
 
 "$OCC" talk_stickers:packs --only noto --limit 3
 
-# The catalogue: without a session cookie, the OCS header passes the CSRF check.
+# The catalogue: without a session cookie, the OCS header passes the CSRF check. It names the
+# shipped packs' index, which the browser keeps a year (its address names the build).
 expect 200 "${admin[@]}" -H 'OCS-APIRequest: true' "$app/api/packs" >/dev/null
+index="$(jq -r '.index' "$body")"
+[[ $index == */apps/talk_stickers/api/index/packs-* ]] || { echo "::error::The catalogue names no index: $(head -c 500 "$body")"; exit 1; }
+cache="$(curl -s -o "$body" -D - "${admin[@]}" "$index" | tr -d '\r' | grep -i '^cache-control:' || true)"
+[[ $cache == *max-age=31536000* && $cache == *immutable* ]] || { echo "::error::The index is not kept by the browser: $cache"; exit 1; }
+echo "OK: the catalogue names the index, which the browser keeps ($cache)"
 count="$(jq '[.packs[] | select(.id == "noto") | .stickers[]] | length' "$body")"
 [[ $count == 3 ]] || { echo "::error::The catalogue has $count stickers of noto, not 3: $(head -c 500 "$body")"; exit 1; }
 id="$(jq -r '.packs[] | select(.id == "noto") | .stickers[0].i' "$body")"
 file="$(jq -r '.packs[] | select(.id == "noto") | .stickers[0].f' "$body")"
+# A sticker with the picker's preview, where the server can make them (Imagick with WebP).
+thumb="$(jq -r '[.packs[] | select(.id == "noto") | .stickers[] | select(.t == 1)][0].i // empty' "$body")"
 echo "OK: the catalogue has the 3 stickers of noto"
 
 type="$(expect 200 "$app/img/noto/$file")"
 [[ $type == image/* ]] || { echo "::error::The sticker's image is $type"; exit 1; }
 echo "OK: the sticker's image is served without a sign-in ($type)"
+
+if [[ -n $thumb ]]; then
+  type="$(expect 200 "$app/img/noto/$thumb.thumb.webp")"
+  [[ $type == image/webp ]] || { echo "::error::The preview is $type"; exit 1; }
+  echo "OK: the picker's preview is served ($type, $(wc -c < "$body") bytes)"
+else
+  echo "OK: no previews (no Imagick with WebP on this server)"
+fi
 
 # A sent shipped sticker's link leads to its image.
 location="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "${admin[@]}" "$app/s/noto/$id")"

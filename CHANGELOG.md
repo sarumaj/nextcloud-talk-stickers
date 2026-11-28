@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- The picker shows small previews instead of the full images: a 128-pixel still WebP of each
+  large sticker (3 to 7 KB instead of 20 to 600 KB; a page of animated stickers about 0.4 MB
+  instead of 40 MB). An animated sticker plays while the pointer is on it or it has the focus; the
+  sticker sent is the full one. New builds make them; packs built before get them from a
+  background job, from the images already there (`occ talk_stickers:packs --thumbnails` does it at
+  once). Needs Imagick with WebP; without it the picker shows the full images as before.
+
+### Changed
+
+- A search in the picker finds stickers in every pack, the open tab's first, instead of only in
+  the open tab (which was *Recent* for anyone who had sent a sticker).
+- The shipped packs' index loads once per build: `/api/packs` names it (`/api/index/<build>`,
+  cached a year) instead of carrying it, so opening the picker no longer downloads every pack's
+  names and keywords.
+
 ## 1.9.0 - 2026-11-09
 
 ### Added
