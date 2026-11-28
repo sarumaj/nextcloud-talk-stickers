@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- Still stickers larger than 256 pixels are sent at 256, as animated ones already were: as a PNG
+  of 256 colours with soft transparency, as Noto's own are. Noto's are about half as large (20 to
+  30 KB become 12 to 15 KB), and so are the previews Nextcloud makes of them for everyone in the
+  conversation. Kept as they are when the result would not be smaller, or without Imagick.
+- The README says who the app suits: a sticker is sent as a file, which Talk's phone apps need to
+  show it as a picture, so very large conversations pay for it as for an attachment.
+
 ## 1.10.0 - 2026-11-28
 
 ### Added

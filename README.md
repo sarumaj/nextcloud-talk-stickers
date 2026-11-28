@@ -14,6 +14,17 @@ browser, the desktop app and the Talk apps for Android and iOS.
 - **A sticker page for phones:** you can add it to your home screen and share a sticker to Talk
   through the phone's share sheet.
 
+## Who it suits
+
+Families, clubs and small teams. A sticker is sent the way Talk sends a picture: as a file in the
+sender's folder of the conversation, which Talk shares with it, because Talk's phone apps show only
+files as pictures (a sticker's link shows as a link card there). So each sender needs a little free
+storage, and in a conversation of hundreds of people every sticker costs the server what an
+attachment costs. The app keeps that small: a sticker sent again by the same person in the same
+conversation reuses its file, and a sent sticker is at most 256 pixels (a still one some 5 to
+40 KB; an animated one, a GIF, is larger). For large installations with very large conversations
+it is not a good fit.
+
 ## Screenshots
 
 |                                                                        |                                                                    |
