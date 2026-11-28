@@ -42,16 +42,34 @@ class StickerService {
 	) {
 	}
 
-	/** The catalogue of the picker: shipped packs, then the user's own. */
+	/**
+	 * The catalogue of the picker: the user's own packs, and the address of the shipped packs'
+	 * index (null before they are built), which the browser keeps (StickerController::index).
+	 */
 	public function catalogue(?string $userId): array {
 		return [
 			'imageBase' => $this->shippedBase(),
 			// The picker fills in pack and id (placeholders the route's requirements allow).
 			'linkBase' => $this->link(self::LINK_PACK, self::LINK_ID),
 			'folder' => $this->folderName(),
-			'packs' => $this->shipped()['packs'] ?? [],
+			'index' => $this->build() === '' ? null : $this->indexUrl(),
 			'family' => $userId === null ? [] : $this->familyPacks($userId),
 		];
+	}
+
+	/** The name of the packs' build in use ('' before they are built). */
+	public function build(): string {
+		return $this->packsFolder() === null ? '' : $this->appConfig->getValueString(Application::APP_ID, 'packs_folder', '');
+	}
+
+	/** The address of the build's index. */
+	public function indexUrl(): string {
+		return $this->urlGenerator->linkToRouteAbsolute(Application::APP_ID . '.sticker.index', ['build' => $this->build()]);
+	}
+
+	/** The shipped packs as the picker gets them: their entries of index.json. */
+	public function shippedIndex(): array {
+		return ['packs' => $this->shipped()['packs'] ?? []];
 	}
 
 	/**

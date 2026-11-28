@@ -34,21 +34,30 @@
 		return (window.OC && window.OC.requestToken) || document.head.dataset.requesttoken || ''
 	}
 
+	function getJson(address) {
+		return fetch(address, {
+			headers: { requesttoken: requestToken(), Accept: 'application/json' },
+			credentials: 'same-origin',
+		}).then((response) => {
+			if (!response.ok) {
+				throw new Error('HTTP ' + response.status)
+			}
+			return response.json()
+		})
+	}
+
+	// The catalogue (the person's own packs, small) and the shipped packs' index, which the
+	// browser keeps: its address names the build, so it is asked for again only after one.
 	let catalogue = null
 	function loadCatalogue() {
 		if (catalogue === null) {
-			catalogue = fetch(url('/apps/talk_stickers/api/packs'), {
-				headers: { requesttoken: requestToken(), Accept: 'application/json' },
-				credentials: 'same-origin',
-			}).then((response) => {
-				if (!response.ok) {
-					throw new Error('HTTP ' + response.status)
-				}
-				return response.json()
-			}).catch((error) => {
-				catalogue = null
-				throw error
-			})
+			catalogue = getJson(url('/apps/talk_stickers/api/packs'))
+				.then((data) => (data.index ? getJson(data.index) : { packs: [] })
+					.then((index) => Object.assign({}, data, { packs: index.packs || [] })))
+				.catch((error) => {
+					catalogue = null
+					throw error
+				})
 		}
 		return catalogue
 	}
@@ -118,6 +127,9 @@
 				stickers: pack.stickers.map((s) => ({
 					name: s.n,
 					image: data.imageBase + pack.id + '/' + s.f,
+					// A small still preview of a large image (a few KB instead of up to 600).
+					thumb: s.t ? data.imageBase + pack.id + '/' + s.i + '.thumb.webp' : null,
+					animated: Boolean(pack.animated),
 					link: link(pack.id, s.i),
 					category: s.c,
 					keywords: s.k,
@@ -156,19 +168,51 @@
 		grid.appendChild(el('p', { class: 'talk-stickers__note', text: t('Loading stickers …') }))
 
 		function pick(sticker) {
-			remember({ name: sticker.name, image: sticker.image, link: sticker.link })
+			remember({ name: sticker.name, image: sticker.image, thumb: sticker.thumb || null,
+				animated: Boolean(sticker.animated), link: sticker.link })
 			onPick(sticker)
 		}
 
+		const matches = (s) => s.name.toLowerCase().includes(state.query) || (s.keywords || '').includes(state.query)
+
+		// What the grid shows: the tab's stickers (of its category); a search goes through every
+		// tab, the open one first, each sticker once (Recent repeats the packs').
 		function visible(tab) {
-			let stickers = tab.stickers
-			if (state.query) {
-				stickers = stickers.filter((s) => s.name.toLowerCase().includes(state.query)
-					|| (s.keywords || '').includes(state.query))
-			} else if (state.category !== null) {
-				stickers = stickers.filter((s) => s.category === state.category)
+			if (!state.query) {
+				return state.category === null ? tab.stickers : tab.stickers.filter((s) => s.category === state.category)
 			}
-			return stickers
+			const seen = new Set()
+			const found = []
+			for (const each of [tab, ...state.tabs.filter((x) => x !== tab)]) {
+				for (const s of each.stickers) {
+					if (!seen.has(s.link) && matches(s)) {
+						seen.add(s.link)
+						found.push(s)
+					}
+				}
+			}
+			return found
+		}
+
+		// A sticker's cell: its preview, the animation itself while pointed at or focused.
+		function cell(s) {
+			const img = el('img', { src: s.thumb || s.image, alt: '', loading: 'lazy', decoding: 'async' })
+			const play = (on) => {
+				if (s.thumb && s.animated) {
+					img.src = on ? s.image : s.thumb
+				}
+			}
+			return el('button', {
+				type: 'button',
+				class: 'talk-stickers__sticker',
+				title: s.name,
+				'aria-label': s.name,
+				onclick: () => pick(s),
+				onpointerenter: () => play(true),
+				onpointerleave: () => play(false),
+				onfocus: () => play(true),
+				onblur: () => play(false),
+			}, [img])
 		}
 
 		function draw() {
@@ -197,13 +241,7 @@
 				},
 			})))
 			const stickers = visible(tab)
-			const cells = stickers.slice(0, state.shown).map((s) => el('button', {
-				type: 'button',
-				class: 'talk-stickers__sticker',
-				title: s.name,
-				'aria-label': s.name,
-				onclick: () => pick(s),
-			}, [el('img', { src: s.image, alt: '', loading: 'lazy', decoding: 'async' })]))
+			const cells = stickers.slice(0, state.shown).map(cell)
 			if (stickers.length > state.shown) {
 				cells.push(el('button', {
 					type: 'button',

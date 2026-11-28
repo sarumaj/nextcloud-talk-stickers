@@ -26,12 +26,13 @@ browser, the desktop app and the Talk apps for Android and iOS.
 - Nextcloud 32 to 36 with Talk. Talk 25 or later sends stickers and GIFs as pictures; older
   versions send them as links.
 - PHP 8.2 or later with the `zip` extension. Imagick (with SVG and WebP support) converts
-  animated stickers to GIF, which Talk animates; without it, those stickers are sent as links.
+  animated stickers to GIF, which Talk animates; without it, those stickers are sent as links. It
+  also makes the picker's small previews; without it the picker loads the full images.
 - Background jobs run by cron, as Nextcloud recommends. The sticker packs are built by a
   background job.
-- About 420 MB of disk space in the app data for the packs, twice that while they are rebuilt
-  after an update. The server downloads about 550 MB from GitHub, unicode.org and
-  fonts.gstatic.com to build them.
+- About 500 MB of disk space in the app data for the packs and their previews, twice that while
+  they are rebuilt after an update. The server downloads about 550 MB from GitHub, unicode.org
+  and fonts.gstatic.com to build them.
 
 ## Installing
 
@@ -60,7 +61,9 @@ folder, the packs, the pack `/sticker` prefers); they and the troubleshooting ar
 **In the browser and the desktop app:** in a Talk conversation, type `/sticker` and press Enter,
 or choose the paperclip, *Smart picker*, *Stickers*. Pick a sticker, then press Enter to send it.
 The picker has a tab per pack, categories, search, and a *Recent* tab for the stickers you sent
-last; it opens on the first tab with stickers. The picker also works in other apps with the
+last; it opens on the first tab with stickers. A search finds stickers in every pack, the open
+tab's first. The picker shows small still previews; an animated sticker plays while the pointer is
+on it, and the sticker you send is the full one. The picker also works in other apps with the
 Smart Picker, such as Text, where it inserts the sticker's link.
 
 **In any client, phones included,** send a message that starts with `/sticker`:
@@ -107,7 +110,12 @@ The app (`app/talk_stickers/`) is PHP and plain JavaScript, with no build step.
   versions. Skin-tone variants are left out. A build goes into a new folder, which is used only
   once it's complete.
 - **Images:** `/apps/talk_stickers/img/<pack>/<file>` serves the packs' images, public and
-  cached, because the phone apps load previews without a login.
+  cached, because the phone apps load previews without a login; `<id>.thumb.webp` beside a large
+  image is the picker's preview (`lib/Packs/Thumbnail.php`: 128 pixels, the first frame of an
+  animated one).
+- **Catalogue:** `/api/packs` is the person's own packs and the address of the shipped packs'
+  index, `/api/index/<build>`, which names the build and is cached for a year: the browser
+  downloads the index once per build.
 
 ## Developing
 

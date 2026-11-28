@@ -29,10 +29,32 @@ class StickerController extends Controller {
 		parent::__construct($appName, $request);
 	}
 
-	/** The picker's catalogue. */
+	/** The picker's catalogue: small, as the person's own packs change any time. */
 	#[NoAdminRequired]
 	public function packs(): JSONResponse {
 		return new JSONResponse($this->stickers->catalogue($this->userId));
+	}
+
+	/**
+	 * The shipped packs' index (their stickers' names, keywords and files): the same for
+	 * everyone and never changing under its address, which names its build. Some hundreds of
+	 * KB, so the browser keeps it; an old build's address leads to the current one.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function index(string $build): Response {
+		$current = $this->stickers->build();
+		if ($current === '') {
+			return new NotFoundResponse();
+		}
+		if ($build !== $current) {
+			return new RedirectResponse($this->stickers->indexUrl());
+		}
+		$response = new JSONResponse($this->stickers->shippedIndex());
+		// A year, never asked again: a new build has a new address (Cache-Control alone, as
+		// cacheFor() adds only an Expires header of the same meaning).
+		$response->addHeader('Cache-Control', 'public, max-age=31536000, immutable');
+		return $response;
 	}
 
 	/**

@@ -24,6 +24,11 @@ The rating and language of GIFs come from the GIPHY integration's own settings.
 
 - **The picker shows no packs:** the packs aren't built yet. Check that background jobs run by
   cron, or run `occ talk_stickers:packs`, which shows each pack as it's done.
+- **The picker is slow to fill, or loads large images:** the packs have no previews yet. Packs
+  built before version 1.10 get them from a background job after the update (some 30 minutes of
+  one CPU, from the images the app already has: nothing is downloaded), or at once with
+  `occ talk_stickers:packs --thumbnails`. Without Imagick with WebP support there are none, and the
+  picker loads the full images (an animated sticker up to 600 KB, a preview some 3 KB).
 - **Stickers or GIFs arrive as links:** the sender has no free storage quota, Talk is older than
   25, or Imagick is missing (`php -m | grep imagick`). The server log says which.
 - **`/gif` is sent as typed:** the GIPHY integration is missing or has no API key.

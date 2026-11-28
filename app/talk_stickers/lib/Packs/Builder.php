@@ -8,6 +8,8 @@ namespace OCA\TalkStickers\Packs;
 
 use OCA\TalkStickers\AppInfo\Application;
 use OCP\Files\AppData\IAppDataFactory;
+use OCP\Files\NotFoundException;
+use OCP\Files\SimpleFS\ISimpleFolder;
 use OCP\Http\Client\IClientService;
 use OCP\IAppConfig;
 use OCP\ITempManager;
@@ -94,6 +96,96 @@ class Builder {
 		}
 	}
 
+	/**
+	 * Whether the packs in use lack the picker's previews that this server can make: a build of
+	 * a version before them, or of a server without Imagick then.
+	 */
+	public function needsThumbnails(): bool {
+		$index = $this->currentIndex();
+		return Thumbnail::available() && $index !== null && !isset($index[1]['thumbs']);
+	}
+
+	/**
+	 * Adds the picker's previews to the packs in use, from their images: nothing is downloaded.
+	 * Each sticker that gets one is marked in index.json (t), and the index then says the build
+	 * has them (thumbs). Taken up where it stopped when run again.
+	 *
+	 * @param callable(string): void|null $report progress lines
+	 */
+	public function addThumbnails(?callable $report = null): void {
+		$report ??= function (string $line): void {
+		};
+		try {
+			$this->locking->acquireLock(self::LOCK, ILockingProvider::LOCK_EXCLUSIVE, 'the sticker packs');
+		} catch (LockedException) {
+			throw new BuildRunningException('The sticker packs are being built already; try again when that build is done.');
+		}
+		try {
+			$current = $this->currentIndex();
+			if ($current === null || isset($current[1]['thumbs']) || !Thumbnail::available()) {
+				return;
+			}
+			[$folder, $index] = $current;
+			$kinds = array_column(self::manifest()['packs'], 'kind', 'id');
+			foreach ($index['packs'] as &$pack) {
+				$made = 0;
+				$dir = $folder->getFolder($pack['id']);
+				foreach ($pack['stickers'] as &$sticker) {
+					if (isset($sticker['t'])) {
+						continue;
+					}
+					$extension = pathinfo($sticker['f'], PATHINFO_EXTENSION);
+					try {
+						$file = $dir->getFile($sticker['f']);
+					} catch (NotFoundException) {
+						continue;
+					}
+					if (!Thumbnail::wanted($extension, $file->getSize())) {
+						continue;
+					}
+					$preview = Thumbnail::make($file->getContent(), $extension);
+					if ($preview !== null) {
+						self::write($dir, $sticker['i'] . Thumbnail::SUFFIX, $preview);
+						$sticker['t'] = 1;
+						$made++;
+					}
+				}
+				unset($sticker);
+				$pack['animated'] = ($kinds[$pack['id']] ?? '') === 'noto-animated';
+				$report($pack['id'] . ': ' . $made . ' previews');
+			}
+			unset($pack);
+			$index['thumbs'] = Thumbnail::SIZE;
+			self::write($folder, 'index.json', json_encode($index, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+		} finally {
+			$this->locking->releaseLock(self::LOCK, ILockingProvider::LOCK_EXCLUSIVE);
+		}
+	}
+
+	/** The folder of the packs in use and their index.json, or null before they are built. */
+	private function currentIndex(): ?array {
+		$name = $this->appConfig->getValueString(Application::APP_ID, 'packs_folder', '');
+		if ($name === '') {
+			return null;
+		}
+		try {
+			$folder = $this->appDataFactory->get(Application::APP_ID)->getFolder($name);
+			$index = json_decode($folder->getFile('index.json')->getContent(), true);
+		} catch (NotFoundException) {
+			return null;
+		}
+		return is_array($index) ? [$folder, $index] : null;
+	}
+
+	/** Writes a file of the folder, replacing one there. */
+	private static function write(ISimpleFolder $folder, string $name, string $data): void {
+		if ($folder->fileExists($name)) {
+			$folder->getFile($name)->putContent($data);
+		} else {
+			$folder->newFile($name, $data);
+		}
+	}
+
 	private function buildLocked(?array $only, ?int $limit): void {
 		$appData = $this->appDataFactory->get(Application::APP_ID);
 		$name = 'packs-' . gmdate('YmdHis');
@@ -122,7 +214,9 @@ class Builder {
 				($this->report)($spec['id'] . ': ' . $pack->count() . ' stickers');
 				$packs[] = $pack->index($emoji);
 			}
-			$out->newFile('index.json', json_encode(['version' => self::manifestVersion(), 'packs' => $packs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+			// thumbs: the previews' size (Thumbnail); a build without them (no Imagick here) has none.
+			$out->newFile('index.json', json_encode(['version' => self::manifestVersion(), 'packs' => $packs]
+				+ (Thumbnail::available() ? ['thumbs' => Thumbnail::SIZE] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 		} catch (\Throwable $e) {
 			$out->delete();
 			throw $e;
