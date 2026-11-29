@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// For Psalm: what StickerService uses of the imagick extension (optional: it converts WebP and SVG
+// For Psalm: what StickerService and Thumbnail use of the imagick extension (optional: it converts WebP and SVG
 // stickers and makes large still ones smaller where the extension is installed), which Psalm does
 // not know without it.
 
 /** @implements Iterator<int, Imagick> */
 class Imagick implements Iterator, Countable {
 	public const COLORSPACE_SRGB = 23;
+
+	/** @return list<string> */
+	public static function queryFormats(string $pattern = '*'): array {
+	}
+
+	public function readImage(string $filename): bool {
+	}
 
 	public function setBackgroundColor(ImagickPixel|string $background): bool {
 	}
@@ -31,6 +38,9 @@ class Imagick implements Iterator, Countable {
 	}
 
 	public function setImageFormat(string $format): bool {
+	}
+
+	public function setImageCompressionQuality(int $quality): bool {
 	}
 
 	public function setImageDispose(int $dispose): bool {
