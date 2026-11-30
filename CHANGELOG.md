@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.10.2 - 2026-11-30
+
+### Fixed
+
+- **psalm:** stub the Imagick methods Thumbnail uses, on which Psalm 7.12 crashes
+
 ## 1.10.1 - 2026-11-28
 
 ### Changed
