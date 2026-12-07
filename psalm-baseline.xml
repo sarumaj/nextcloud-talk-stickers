@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<files psalm-version="7.22.1@9a62015d2e17c4d4a8f5299f503bfcc889920e00">
+<files psalm-version="7.25.1@fa29291253217c2c946e56b5dc0db682a51ab2a0">
   <file src="app/talk_stickers/lib/Listener/StickerCommandListener.php">
     <InvalidArgument>
       <code><![CDATA[$gif]]></code>
